@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Silouttes API demo</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font: 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #0b0d10; color: #e8eaed; margin: 0; padding: 24px; }
+    h1 { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+    .sub { color: #8f99a6; margin-bottom: 20px; }
+    button, input { font: inherit; background: #1a1f27; color: inherit; border: 1px solid #2c3440; border-radius: 6px; padding: 8px 12px; }
+    button { cursor: pointer; background: #f5a623; color: #111; border: 0; font-weight: 600; }
+    button.ghost { background: transparent; color: #e8eaed; border: 1px solid #2c3440; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 16px; }
+    pre { background: #12161c; border: 1px solid #2c3440; border-radius: 8px; padding: 12px; overflow: auto; min-height: 120px; white-space: pre-wrap; }
+    a { color: #7dd3fc; }
+  </style>
+</head>
+<body>
+  <h1>Silouttes API demo</h1>
+  <p class="sub">Accounts + inventory only. This is <strong>not</strong> the WebRTC relay. Dev fake-login works when DEV_AUTH is on (local / test).</p>
+  <div class="row">
+    <button id="health">Health</button>
+    <button id="login">Fake login (dev)</button>
+    <button id="post">Post sample variant</button>
+    <button id="publish">Publish last</button>
+    <button id="library" class="ghost">List library</button>
+  </div>
+  <pre id="out">ready.</pre>
+  <script>
+    const out = document.getElementById("out");
+    let token = localStorage.getItem("silouttes_token") || "";
+    let lastId = localStorage.getItem("silouttes_last") || "";
+    const PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    function show(v) { out.textContent = typeof v === "string" ? v : JSON.stringify(v, null, 2); }
+    async function api(path, opts) {
+      opts = opts || {};
+      const headers = Object.assign({ "content-type": "application/json" }, opts.headers || {});
+      if (token) headers.authorization = "Bearer " + token;
+      const res = await fetch(path, Object.assign({ credentials: "include" }, opts, { headers: headers, body: opts.json ? JSON.stringify(opts.json) : opts.body }));
+      const text = await res.text();
+      let body;
+      try { body = text ? JSON.parse(text) : null; } catch (e) { body = text; }
+      return { status: res.status, body: body };
+    }
+    document.getElementById("health").onclick = async function () { show(await api("/health")); };
+    document.getElementById("login").onclick = async function () {
+      const r = await api("/auth/dev-login", { method: "POST", json: { email: "demo@localhost", name: "Demo" } });
+      if (r.body && r.body.token) { token = r.body.token; localStorage.setItem("silouttes_token", token); }
+      show(r);
+    };
+    document.getElementById("post").onclick = async function () {
+      const r = await api("/inventory", { method: "POST", json: {
+        kind: "silouttes-variant", version: 1, exported: new Date().toISOString(),
+        card: { id: "demo-card", name: "Demo Charizard", set: "Base", num: "4", img: PIXEL },
+        variant: { id: "demo-var", name: "Nook window", author: "Demo", notes: "sample", cuts: 2, approved: true, forSale: false, priceUSD: 25, createdAt: new Date().toISOString(), objects: [{ id: "o1", type: "rect", x: 8, y: 8, w: 40, h: 60 }] }
+      }});
+      if (r.body && r.body.id) { lastId = r.body.id; localStorage.setItem("silouttes_last", lastId); }
+      show(r);
+    };
+    document.getElementById("publish").onclick = async function () {
+      if (!lastId) return show("post a variant first");
+      show(await api("/inventory/" + lastId + "/publish", { method: "POST" }));
+    };
+    document.getElementById("library").onclick = async function () { show(await api("/library")); };
+  </script>
+</body>
+</html>
